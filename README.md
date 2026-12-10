@@ -23,7 +23,7 @@ cd C:\Tools\vm-rdp-bootstrap
 Use only after you trust the repo content:
 
 ```powershell
-Set-ExecutionPolicy Bypass -Scope Process -Force; irm https://raw.githubusercontent.com/lukmandroidxxx/vm-rdp-bootstrap/main/bootstrap.ps1 | iex
+Set-ExecutionPolicy Bypass -Scope Process -Force; irm https://raw.githubusercontent.com/lukmandroidxxx/vm-rdp-bootstrap/master/bootstrap.ps1 | iex
 ```
 
 ## VMware Workstation (optional)
