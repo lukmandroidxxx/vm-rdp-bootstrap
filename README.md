@@ -26,17 +26,27 @@ Use only after you trust the repo content:
 Set-ExecutionPolicy Bypass -Scope Process -Force; irm https://raw.githubusercontent.com/lukmandroidxxx/vm-rdp-bootstrap/master/bootstrap.ps1 | iex
 ```
 
-## VMware Workstation (optional)
+## VMware Workstation (optional / semi-auto)
 
-VMware Workstation download/install may require Broadcom account/license acceptance. This bootstrap **does not bypass** that.
-Provide an official installer you already downloaded:
+Link download yang Anda berikan (TechSpot, butuh klik manual karena Cloudflare/browser):
+- https://www.techspot.com/downloads/189-vmware-workstation-for-windows.html#download_scroll
 
+> Auto-download penuh dari TechSpot/Broadcom tidak bisa dibypass secara aman (Cloudflare/login/EULA). 
+> Gunakan mode semi-otomatis: script membuka halaman download, Anda klik download di browser, lalu script mendeteksi file installer di `Downloads` dan meng-install silent otomatis.
+
+### Mode semi-otomatis (disarankan)
+```powershell
+.\bootstrap.cmd -InstallVMware -VmwareAuto
+```
+
+### Mode manual (paling pasti)
+1. Download installer resmi VMware Workstation (`VMware-workstation-full-*.exe`).
+2. Jalankan:
 ```powershell
 .\bootstrap.cmd -InstallVMware -VmwareInstaller "C:\Users\Administrator\Downloads\VMware-workstation-full-17.x.x.exe"
 ```
 
-Optional silent args (adjust to your installer version/license terms):
-
+Optional silent args (sesuaikan versi/lisensi/EULA):
 ```powershell
 .\bootstrap.cmd -InstallVMware -VmwareInstaller "C:\path\VMware-workstation-full.exe" -VmwareSilentArgs "/s /v`"/qn EULAS_AGREED=1 AUTOSOFTWAREUPDATE=1 DATACOLLECTION=0 DESKTOP_SHORTCUT=1 STARTMENU_SHORTCUT=1`""
 ```
