@@ -1,0 +1,7 @@
+VM Tools Suite
+
+1) Jalankan install.cmd (akan coba install Python otomatis jika belum ada).
+2) Jika device offline, pastikan folder deps\ berisi python-*-amd64.exe.
+3) Pastikan VMware Workstation terpasang (vmrun.exe).
+4) Jalankan Run-VM-Tools-Suite.bat atau shortcut VM Tools Suite.
+5) config.json adalah konfigurasi lokal; jangan bagikan jika berisi guest_pass.

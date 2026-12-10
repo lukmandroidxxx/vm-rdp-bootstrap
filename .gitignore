@@ -1,0 +1,18 @@
+# local/runtime
+config.json
+*.log
+__pycache__/
+*.pyc
+build/
+dist/
+*.zip
+*.iso
+# secrets
+cookie.json
+*.token
+*.secret
+# local deps/installers
+VM-Tools-Suite/deps/python/
+VM-Tools-Suite/deps/wheels/
+VM-Tools-Suite/deps/*.exe
+VM-Tools-Suite/deps/*.msi

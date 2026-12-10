@@ -1,0 +1,2 @@
+# No external pip dependencies required.
+# Uses Python standard library + Tkinter (bundled with standard Python on Windows).
