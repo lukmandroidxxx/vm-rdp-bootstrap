@@ -288,7 +288,25 @@ if ($InstallVMware -or $VmwareInstaller -or $VmwareUrl) {
         Warn "Atau mode semi-otomatis (buka browser + tunggu download lalu auto-install):"
         Warn "   .\bootstrap.cmd -InstallVMware -VmwareAuto"
       }
-    }  } else {
+    }
+  }
+} else {
+  if (-not $vmrun) {
+    Warn "VMware Workstation not detected. Untuk auto-install jalankan:"
+    Warn "  .\bootstrap.cmd -InstallVMware -VmwareAuto"
+    Warn "  (atau -InstallVMware -VmwareInstaller \"C:\path\VMware-workstation-full.exe\")"
+  }
+}
+
+# 6) Optional local EarnApp+Proxifier setup
+if ($SetupLocalEarnApp) {
+  $oneclick = Join-Path $repoDir 'oneclick-proxifier-earnapp.ps1'
+  $ppx = Join-Path $repoDir 'profiles\BC.ppx'
+  if (Test-Path $oneclick) {
+    Log "Running local Proxifier+EarnApp setup..."
+    if (Test-Path $ppx) {
+      powershell -NoProfile -ExecutionPolicy Bypass -File $oneclick -ProfilePpx $ppx | Out-Host
+    } else {
       powershell -NoProfile -ExecutionPolicy Bypass -File $oneclick | Out-Host
     }
   } else {
