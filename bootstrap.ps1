@@ -1,4 +1,4 @@
-#requires -version 5.1
+﻿#requires -version 5.1
 <#
 .SYNOPSIS
   Bootstrap a fresh Windows RDP for VM + EarnApp tooling.
@@ -40,6 +40,8 @@ param(
   [string]$VmwareUrl = "",
   [string]$VmwareSilentArgs = '/s /v"/qn EULAS_AGREED=1 AUTOSOFTWAREUPDATE=1 DATACOLLECTION=0"',
   [switch]$SetupLocalEarnApp,
+  [switch]$VmwareAuto,
+  [int]$VmwareWaitMinutes = 30,
   [string]$RepoUrl = "https://github.com/lukmandroidxxx/vm-rdp-bootstrap.git",
   [string]$InstallDir = "C:\Tools\vm-rdp-bootstrap"
 )
@@ -110,16 +112,46 @@ if ($scriptDir -and (Test-Path (Join-Path $scriptDir 'VM-Tools-Suite\vm_tools_su
   Log "Running from repo: $repoDir"
 } else {
   $repoDir = $InstallDir
-  if (-not (Test-Path $repoDir)) {
-    if (-not (Has-Cmd git)) { Fail "Git is required to clone repo. Install Git then re-run." }
+  if (-not (Test-Path (Join-Path $repoDir 'VM-Tools-Suite\vm_tools_suite.py'))) {
     New-Item -ItemType Directory -Force -Path (Split-Path $repoDir -Parent) | Out-Null
-    Log "Cloning repo to $repoDir ..."
-    git clone $RepoUrl $repoDir | Out-Host
-  } else {
-    Log "Repo dir exists: $repoDir"
-    if (Test-Path (Join-Path $repoDir '.git')) {
-      try { Push-Location $repoDir; git pull --ff-only | Out-Host; Pop-Location } catch { Warn "git pull failed (continuing): $($_.Exception.Message)"; try{Pop-Location}catch{} }
+    if (Has-Cmd git) {
+      if (-not (Test-Path $repoDir)) {
+        Log "Cloning repo to $repoDir ..."
+        git clone $RepoUrl $repoDir | Out-Host
+      } else {
+        Log "Repo dir exists: $repoDir"
+        if (Test-Path (Join-Path $repoDir '.git')) {
+          try { Push-Location $repoDir; git pull --ff-only | Out-Host; Pop-Location } catch { Warn "git pull failed (continuing): $($_.Exception.Message)"; try{Pop-Location}catch{} }
+        }
+      }
+    } else {
+      # No git: download ZIP from GitHub (public/private-raw not needed for repo zip; private requires token)
+      $zipUrl = "https://github.com/lukmandroidxxx/vm-rdp-bootstrap/archive/refs/heads/master.zip"
+      $tmpZip = Join-Path $env:TEMP ("vm-rdp-bootstrap-" + [guid]::NewGuid().ToString() + ".zip")
+      $tmpExtract = Join-Path $env:TEMP ("vm-rdp-bootstrap-extract-" + [guid]::NewGuid().ToString())
+      Log "Git not found. Downloading repo ZIP..."
+      try {
+        Invoke-WebRequest -Uri $zipUrl -OutFile $tmpZip -UseBasicParsing
+      } catch {
+        Fail "Gagal download repo ZIP ($zipUrl). Jika repo private, install Git dulu lalu jalankan ulang. Error: $($_.Exception.Message)"
+      }
+      New-Item -ItemType Directory -Force -Path $tmpExtract | Out-Null
+      Expand-Archive -Path $tmpZip -DestinationPath $tmpExtract -Force
+      $extracted = @(Get-ChildItem -Path $tmpExtract -Directory | Select-Object -First 1)
+      if (-not $extracted) { Fail "ZIP repo tidak berisi folder." }
+      if (Test-Path $repoDir) {
+        $backup = "$repoDir.backup-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
+        Warn "Folder $repoDir sudah ada tapi tidak valid; pindahkan ke $backup"
+        Move-Item -Path $repoDir -Destination $backup -Force
+      }
+      New-Item -ItemType Directory -Force -Path (Split-Path $repoDir -Parent) | Out-Null
+      Move-Item -Path $extracted.FullName -Destination $repoDir -Force
+      Remove-Item $tmpZip -Force -ErrorAction SilentlyContinue
+      Remove-Item $tmpExtract -Recurse -Force -ErrorAction SilentlyContinue
+      Ok "Repo diekstrak ke $repoDir"
     }
+  } else {
+    Log "Repo already present: $repoDir"
   }
 }
 
@@ -218,31 +250,45 @@ if ($InstallVMware -or $VmwareInstaller -or $VmwareUrl) {
     }
 
     if (-not $installed -and -not $vmrun) {
-      Warn "Auto-download/install VMware tidak bisa diselesaikan otomatis (butuh installer resmi/Broadcom login atau package manager yang menyediakan)."
-      Warn "Cara manual yang paling pasti:"
-      Warn "1) Download installer resmi VMware Workstation (Broadcom) di RDP."
-      Warn "2) Jalankan: .\bootstrap.cmd -InstallVMware -VmwareInstaller \"C:\\path\\VMware-workstation-full.exe\""
-      Warn "Atau jika punya direct URL resmi/trusted:"
-      Warn "   .\bootstrap.cmd -InstallVMware -VmwareUrl \"https://...\""
-      try { Start-Process "https://support.broadcom.com/group/ecx/productdownloads?subfamily=VMware%20Workstation%20Pro" | Out-Null } catch {}
-    }
-  }
-} else {
-  if (-not $vmrun) {
-    Warn "VMware Workstation not detected. Untuk auto-install jalankan:"
-    Warn "  .\bootstrap.cmd -InstallVMware -VmwareInstaller \"C:\\path\\VMware-workstation-full.exe\""
-  }
-}
-
-# 6) Optional local EarnApp+Proxifier setup
-if ($SetupLocalEarnApp) {
-  $oneclick = Join-Path $repoDir 'oneclick-proxifier-earnapp.ps1'
-  $ppx = Join-Path $repoDir 'profiles\BC.ppx'
-  if (Test-Path $oneclick) {
-    Log "Running local Proxifier+EarnApp setup..."
-    if (Test-Path $ppx) {
-      powershell -NoProfile -ExecutionPolicy Bypass -File $oneclick -ProfilePpx $ppx | Out-Host
-    } else {
+      Warn "Auto-download VMware dari TechSpot/Broadcom tidak bisa full-otomatis (Cloudflare/login/EULA). Mode semi-otomatis tersedia."
+      if ($VmwareAuto) {
+        try { Start-Process "https://www.techspot.com/downloads/189-vmware-workstation-for-windows.html#download_scroll" | Out-Null } catch {}
+        try { Start-Process "https://support.broadcom.com/group/ecx/productdownloads?subfamily=VMware%20Workstation%20Pro" | Out-Null } catch {}
+        $dl = Join-Path $env:USERPROFILE 'Downloads'
+        Log "BROWSER DIBUKA. Silakan download installer VMware (.exe) sampai selesai."
+        Log "Script akan auto-detect di $dl lalu install silent (timeout ${VmwareWaitMinutes} menit)..."
+        $deadline = (Get-Date).AddMinutes([Math]::Max(1,$VmwareWaitMinutes))
+        while((Get-Date) -lt $deadline -and -not $installed) {
+          $cand = @(Get-ChildItem -Path $dl -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^VMware-workstation.*\.exe$' -and $_.Length -gt 100MB } |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+          if ($cand) {
+            $size1 = $cand.Length; Start-Sleep -Seconds 5
+            $cand2 = Get-Item $cand.FullName -ErrorAction SilentlyContinue
+            if ($cand2 -and $cand2.Length -eq $size1) {
+              Log "Installer terdeteksi: $($cand2.FullName)"
+              Log "Installing VMware Workstation (silent)... Args: $VmwareSilentArgs"
+              Warn "Pastikan Anda punya hak/license dan menyetujui EULA/terms VMware."
+              $p = Start-Process -FilePath $cand2.FullName -ArgumentList $VmwareSilentArgs -Wait -PassThru
+              Log "VMware installer exit code: $($p.ExitCode)"
+              Start-Sleep -Seconds 3
+              Refresh-Path
+              $vmrun = Find-Vmrun
+              if ($vmrun) { Ok "VMware installed/detected: $vmrun"; $installed=$true; break }
+              else { Warn "Installer selesai tapi vmrun belum terdeteksi (mungkin perlu reboot)."; $installed=$true; break }
+            }
+          }
+          Start-Sleep -Seconds 10
+        }
+        if (-not $installed) { Warn "Timeout menunggu installer VMware. Jalankan ulang setelah file .exe selesai didownload." }
+      } else {
+        Warn "Cara paling pasti:"
+        Warn "1) Download installer resmi VMware Workstation (TechSpot/Broadcom). Link: https://www.techspot.com/downloads/189-vmware-workstation-for-windows.html"
+        Warn "2) Jalankan: .\bootstrap.cmd -InstallVMware -VmwareInstaller \"C:\Users\<user>\Downloads\VMware-workstation-full-*.exe\""
+        Warn "Atau mode semi-otomatis (buka browser + tunggu download lalu auto-install):"
+        Warn "   .\bootstrap.cmd -InstallVMware -VmwareAuto"
+      }
+    }  } else {
       powershell -NoProfile -ExecutionPolicy Bypass -File $oneclick | Out-Host
     }
   } else {
@@ -260,3 +306,4 @@ Write-Host "1. Jika VMware baru diinstall, reboot RDP bila diminta."
 Write-Host "2. Buka VM-Tools-Suite, scan VM, isi guest user/pass." 
 Write-Host "3. Tab Deploy / UUID: deploy Proxifier+EarnApp ke VM (link EarnApp tetap manual)." 
 Write-Host "4. Jangan auto-pair/link akun EarnApp; ambil UUID read-only lalu link manual." 
+
